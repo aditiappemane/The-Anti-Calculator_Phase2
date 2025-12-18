@@ -6,9 +6,13 @@ A production-grade conversational AI agent that helps users decide whether to bu
 
 - **User Authentication**: Secure Login and Signup for personalized experience
 - **User Profile Management**: Dedicated page to manage user details and documents
+- **Vision Integration**: Upload salary slips (images/PDFs) for automatic financial data extraction
+- **Local OCR & PII Handling**: Securely extract text and redact sensitive PII (IBAN, Name, Bank Account) locally, ensuring no raw data is sent to the LLM.
+- **Document Management**: View a list of all uploaded documents and their extracted salary data on the profile page.
 - **Conversational AI Interface**: ChatGPT-like UI with streaming responses
 - **Deterministic Calculations**: All math is performed by backend functions (LLM never does math)
 - **Function Calling**: Gemini LLM uses function calling to invoke backend calculations
+- **Deterministic Follow-up Logic**: Backend proactively triggers tool calls or provides estimates for follow-up questions (e.g., "affordable property price," "EMI").
 - **Buy vs Rent Analysis**: Compare monthly costs and get recommendations
 - **Mortgage Calculations**: EMI, LTV, and upfront costs calculations
 - **Lead Capture**: Collect user information for follow-up assistance
@@ -28,28 +32,26 @@ A production-grade conversational AI agent that helps users decide whether to bu
 .
 ├── backend/
 │   ├── __init__.py
-│   ├── main.py                 # FastAPI application
+│   ├── main.py                 # FastAPI application and core chat orchestration
 │   ├── auth.py                 # Authentication routes (login, signup, token)
-│   ├── models.py               # Database models (User, Document)
+│   ├── models.py               # Database models (User, UserDocument)
 │   ├── crud.py                 # CRUD operations for database
 │   ├── schemas.py              # Pydantic schemas for data validation
-│   ├── config.py               # Domain constants and general settings
-│   ├── utils/
-│   │   ├── __init__.py
-│   │   └── math_utils.py      # Deterministic math functions
+│   ├── database.py             # SQLAlchemy engine and session configuration
 │   ├── llm/
 │   │   ├── __init__.py
-│   │   └── gemini_client.py   # Gemini LLM client with function calling
+│   │   └── gemini_client.py   # Gemini LLM client with function calling and message formatting
 │   └── services/
 │       ├── __init__.py
-│       └── mortgage_service.py # Business logic layer
+│       ├── mortgage_service.py # Business logic layer for mortgage calculations
+│       └── vision_service.py   # Local OCR, PII redaction, and financial data extraction
 ├── frontend/
 │   ├── src/
 │   │   ├── assets/              # Static assets
-│   │   ├── components/        # Reusable React components
-│   │   ├── pages/               # Login, Signup, Profile, Chat pages
+│   │   ├── components/        # Reusable React components (e.g., SalarySummaryCard, ChatMessage)
+│   │   ├── pages/               # Login, Signup, Profile, Chat, Upload Salary Slip pages
 │   │   ├── services/          # API service layer
-│   │   ├── types/             # TypeScript interfaces
+│   │   ├── types/             # TypeScript interfaces for data structures
 │   │   ├── App.tsx            # Main app component with routing
 │   │   └── main.tsx           # Entry point
 │   ├── package.json
@@ -139,13 +141,15 @@ A production-grade conversational AI agent that helps users decide whether to bu
 
 ## 📡 API Endpoints
 
-### Authentication
+### Authentication & User Management
 - **POST `/api/signup`**: Register a new user.
 - **POST `/api/login`**: Authenticate user and get JWT token.
-- **GET `/api/profile`**: Get user profile (requires authentication).
-- **PUT `/api/profile`**: Update user profile (requires authentication).
-- **POST `/api/profile/documents`**: Upload user documents (requires authentication).
-- **GET `/api/profile/documents`**: Get list of user documents (requires authentication).
+- **GET `/api/profile`**: Get current user profile (requires authentication).
+- **PUT `/api/profile`**: Update current user profile (requires authentication).
+- **POST `/api/upload-salary-slip`**: Upload a salary slip for financial data extraction (requires authentication).
+  - **Request**: `multipart/form-data` with `file`.
+  - **Response**: `Document` object with `extracted_salary_data`.
+- **GET `/api/profile/documents`**: Get list of user's uploaded documents (requires authentication).
 
 ### Chat
 - **POST `/api/chat`**: Send a chat message and receive a streaming response.
@@ -178,26 +182,31 @@ Get conversation history.
 
 ## 🔧 Backend Functions
 
-All calculations are performed deterministically by backend functions:
+All calculations are performed deterministically by backend functions, often leveraging automatically extracted salary data from uploaded documents:
 
 ### `calculate_emi(principal, annual_interest_rate, tenure_years)`
-Calculates Equated Monthly Installment using the standard EMI formula.
+Calculates Equated Monthly Installment using the standard EMI formula. Proactively estimated if loan amount is missing, using user's income.
 
 ### `calculate_ltv(property_price)`
-Returns maximum loan amount (80% LTV) and required down payment (20%).
+Returns maximum loan amount (80% LTV) and required down payment (20%). Triggers upfront cost calculation automatically.
 
 ### `calculate_upfront_costs(property_price)`
-Calculates upfront costs breakdown: transfer fee (4%), agency fee (2%), misc (1%).
+Calculates upfront costs breakdown: transfer fee (4%), agency fee (2%), misc (1%). Triggered automatically after LTV calculation.
 
-### `rent_vs_buy(monthly_rent, monthly_mortgage, maintenance_fee)`
-Compares renting vs buying costs and provides recommendation.
+### `rent_vs_buy(monthly_rent, monthly_mortgage, maintenance_fee, monthly_income)`
+Compares renting vs buying costs and provides a clear recommendation and opportunity cost analysis. Automatically uses `monthly_income` from uploaded salary slips.
+
+### `VisionService.extract_financial_data(file_path, file_type)`
+Locally extracts financial data (basic salary, allowances, deductions, net salary) from uploaded image/PDF salary slips. Includes PII redaction for security.
 
 ## 🎨 Frontend Features
 
-- **User Authentication**: Login and Signup pages
-- **User Profile**: Dedicated page for user details and document uploads
+- **User Authentication**: Login and Signup pages with enhanced UI
+- **User Profile**: Dedicated page for user details and displaying uploaded documents with extracted salary data
+- **Upload Salary Slip Page**: Interface for uploading images/PDFs of salary slips, showing extracted data in a `SalarySummaryCard`.
+- **SalarySummaryCard Component**: Reusable React component for displaying extracted salary details in a clean, formatted card (AED currency, dynamic allowances, dark mode support).
 - **Protected Routes**: AI Advisor chat and profile accessible only after login
-- **Streaming Chat Interface**: Real-time message streaming
+- **Streaming Chat Interface**: Real-time message streaming with preserved line breaks and spacing for formatted narratives (e.g., Rent vs Buy).
 - **Message History**: Persistent conversation state
 - **Loading Indicators**: Visual feedback during API calls
 - **Lead Capture Form**: Modal form for collecting user information
@@ -231,6 +240,8 @@ print(f"Max Loan: AED {ltv['max_loan']}, Down Payment: AED {ltv['required_down_p
 
 ## 🔒 Security Considerations
 
+- **Local PII Redaction**: Sensitive Personally Identifiable Information (IBAN, Name, Bank Account) is detected and redacted locally from uploaded salary slips *before* any data is processed further or sent to the LLM. Raw documents are never exposed to external AI services.
+- **Ephemeral Document Handling**: Uploaded salary slip documents are processed using temporary files that are immediately deleted after data extraction. No raw user documents are persistently stored.
 - Store API keys in environment variables (never commit to git)
 - Use HTTPS in production
 - Implement rate limiting for production

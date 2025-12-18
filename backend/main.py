@@ -73,6 +73,7 @@ def build_rent_vs_buy_narrative(data: Dict[str, Any], current_state: Dict[str, A
         f"Annual rent: AED {data['annual_rent']:,.2f}",
         f"5-year cost: AED {five_year_rent_cost:,.2f}",
         "This money is paid to a landlord and builds zero equity.",
+        "Investing in rent is like pouring money into a race car that isn't yours to keep.",
         "",
         "Buying",
         f"Monthly mortgage: AED {data['monthly_mortgage']:,.2f}",
@@ -564,7 +565,7 @@ async def chat_endpoint(chat_message: ChatMessage, current_user: schemas.User = 
             final_response_text = " ".join(final_assistant_response_text_buffer).strip()
             if final_response_text:
                 for line in final_response_text.split('\n'):
-                    yield line + '\n'
+                    yield line.strip() + '\n'
 
             yield f"\n\n[CONVERSATION_ID:{conversation_id}]"
 
