@@ -2,6 +2,12 @@
 
 A production-grade conversational AI agent that helps users decide whether to buy or rent a property in the UAE, or whether to refinance their mortgage.
 
+## 🎥 Loom Walkthrough Video
+
+[Click here to watch the Loom video](https://drive.google.com/file/d/1d8zoLCHfUzk2BBVh2uhfHtSF9V4-h-ML/view?usp=drive_link)
+
+
+
 ## 🎯 Features
 
 - **User Authentication**: Secure Login and Signup for personalized experience
@@ -273,6 +279,8 @@ For production deployment:
 5. Add monitoring and logging (e.g., Sentry)
 6. Set up CI/CD pipeline
 7. Use environment-specific configuration files
+
+
 
 ## 📄 License
 
